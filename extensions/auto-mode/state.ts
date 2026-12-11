@@ -74,6 +74,11 @@ export function pendingPieces(
   ];
 }
 
+/* Single-width text glyphs, matching the host's monochrome status icons: ⛨ marks auto mode,
+   ⚖ the classifier's share of the decisions. */
+const AM_ICON = "⛨";
+const CLASSIFIER_ICON = "⚖";
+
 /**
  * Compact status-bar segment. Details (model, reasons, commands) live on the
  * tool cards and in `/automode status`, so this stays short enough to share a line.
@@ -85,13 +90,13 @@ export function statusPieces(
   nowMs: number,
 ): StatusPiece[] {
   if (!(state.enabledOverride ?? config.enabled)) {
-    return [{ text: "AM off", color: "dim" }];
+    return [{ text: `${AM_ICON} off`, color: "dim" }];
   }
 
   const first = pending[0];
   if (first) {
     return [
-      { text: `AM ${spinner(nowMs)} `, color: "accent" },
+      { text: `${AM_ICON} ${spinner(nowMs)} `, color: "accent" },
       {
         text: pending.length === 1
           ? `${stageLabel(first)} ${first.toolName}`
@@ -103,14 +108,14 @@ export function statusPieces(
   }
 
   const pieces: StatusPiece[] = [
-    { text: "AM ", color: "accent" },
+    { text: `${AM_ICON} `, color: "accent" },
     count("✓", state.checkedActions - state.blockedActions, "success"),
     { text: " " },
     count("✗", state.blockedActions, "error"),
   ];
   if (state.classifierAllowed > 0 || state.classifierDenied > 0) {
     pieces.push(
-      { text: " · cls ", color: "dim" },
+      { text: `  ${CLASSIFIER_ICON} `, color: "muted" },
       count("✓", state.classifierAllowed, "success"),
       { text: " " },
       count("✗", state.classifierDenied, "error"),

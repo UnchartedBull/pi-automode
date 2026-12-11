@@ -597,7 +597,7 @@ test("classifier-allowed action increments ca but not ad in statusline", async (
 		input: { command: "npm test" },
 	}, harness.ctx);
 
-	assert.match(harness.ctx.automodeStatus() ?? "", /cls ✓1 ✗0/);
+	assert.match(harness.ctx.automodeStatus() ?? "", /⚖ ✓1 ✗0/);
 });
 
 test("classifier-denied action increments cd but not ca in statusline", async () => {
@@ -610,7 +610,7 @@ test("classifier-denied action increments cd but not ca in statusline", async ()
 		input: { command: "npm publish" },
 	}, harness.ctx);
 
-	assert.match(harness.ctx.automodeStatus() ?? "", /cls ✓0 ✗1/);
+	assert.match(harness.ctx.automodeStatus() ?? "", /⚖ ✓0 ✗1/);
 });
 
 test("a classifier check is live in the status bar and on its tool card, and a block stays on the card", async () => {
@@ -634,12 +634,12 @@ test("a classifier check is live in the status bar and on its tool card, and a b
 		input: { command: "git push --force\norigin main" },
 	}, ctx);
 
-	assert.match(seen[0]!.widget ?? "", /^AM \S checking bash \d+\.\ds$/);
+	assert.match(seen[0]!.widget ?? "", /^⛨ \S checking bash \d+\.\ds$/);
 	assert.match(seen[0]!.card?.[0] ?? "", /auto mode checking bash \d+\.\ds  ·  gpt-6-luna$/);
 	assert.match(seen[1]!.card?.[0] ?? "", /auto mode reviewing bash/);
 	assert.deepEqual(fake.presentToolCall("call-1"), ["✗ blocked by auto mode: force push to main"]);
 	assert.equal(fake.presentToolCall("other-call"), undefined);
-	assert.equal(ctx.automodeStatus(), "AM ✓0 ✗1 · cls ✓0 ✗1");
+	assert.equal(ctx.automodeStatus(), "⛨ ✓0 ✗1  ⚖ ✓0 ✗1");
 });
 
 test("tool_call hook blocks classifier-needed actions when no classifier is available", async () => {

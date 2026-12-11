@@ -85,14 +85,14 @@ The bundled `automode-diagnostics` skill uses this tool to diagnose unexpected d
 When a TUI is available, the extension adds a compact segment to the status line:
 
 ```text
-AM ✓25 ✗2 · cls ✓6 ✗1
+⛨ ✓25 ✗2  ⚖ ✓6 ✗1
 ```
 
 - `✓` / `✗` — actions allowed and denied so far, for any reason (permission rule, deterministic check, or classifier).
-- `cls ✓` / `✗` — the subset the classifier decided. Appears after the first classifier call.
-- `AM off` — disabled through configuration or `/automode off`.
+- `⚖ ✓` / `✗` — the subset the classifier decided. Appears after the first classifier call.
+- `⛨ off` — disabled through configuration or `/automode off`.
 
-While the classifier runs, the segment turns live: `AM ⠹ reviewing bash 2.1s`. `checking` is the fast gate; `reviewing` means the fast gate flagged the call and the detailed stage is deciding. `/automode status` has the model and last decision.
+While the classifier runs, the segment turns live: `⛨ ⠹ reviewing bash 2.1s`. `checking` is the fast gate; `reviewing` means the fast gate flagged the call and the detailed stage is deciding. `/automode status` has the model and last decision.
 
 On OMP with **Extension Transcript Presenters** on (`extensionRenderers.transcriptPresenters: true`), the tool card itself shows the live row with the classifier model while it waits, and a blocked call collapses to one row with its reason instead of the full error card.
 

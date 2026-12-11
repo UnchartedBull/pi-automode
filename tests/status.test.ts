@@ -34,20 +34,20 @@ const text = (pieces: Array<{ text: string }>) => pieces.map((p) => p.text).join
 
 test("status: allowed is checked minus blocked; classifier split shows after its first call", () => {
 	const state = baseState({ checkedActions: 10, blockedActions: 3, classifierAllowed: 1, classifierDenied: 1 });
-	assert.equal(text(statusPieces(baseConfig(), state, [], 0)), "AM ✓7 ✗3 · cls ✓1 ✗1");
-	assert.equal(text(statusPieces(baseConfig(), baseState({ checkedActions: 4 }), [], 0)), "AM ✓4 ✗0");
+	assert.equal(text(statusPieces(baseConfig(), state, [], 0)), "⛨ ✓7 ✗3  ⚖ ✓1 ✗1");
+	assert.equal(text(statusPieces(baseConfig(), baseState({ checkedActions: 4 }), [], 0)), "⛨ ✓4 ✗0");
 });
 
 test("status: disabled by config or override hides counts", () => {
-	assert.equal(text(statusPieces(baseConfig({ enabled: false }), baseState({ checkedActions: 5 }), [], 0)), "AM off");
-	assert.equal(text(statusPieces(baseConfig(), baseState({ enabledOverride: false }), [], 0)), "AM off");
+	assert.equal(text(statusPieces(baseConfig({ enabled: false }), baseState({ checkedActions: 5 }), [], 0)), "⛨ off");
+	assert.equal(text(statusPieces(baseConfig(), baseState({ enabledOverride: false }), [], 0)), "⛨ off");
 });
 
 test("status: a pending check shows spinner, stage and elapsed time", () => {
 	const check = { toolName: "bash", stage: "detailed" as const, started: 1_000 };
-	assert.equal(text(statusPieces(baseConfig(), baseState(), [check], 3_150)), "AM ⠙ reviewing bash 2.1s");
+	assert.equal(text(statusPieces(baseConfig(), baseState(), [check], 3_150)), "⛨ ⠙ reviewing bash 2.1s");
 	const other = { ...check, stage: "fast" as const };
-	assert.equal(text(statusPieces(baseConfig(), baseState(), [other, check], 1_000)), "AM ⠋ checking 2 0.0s");
+	assert.equal(text(statusPieces(baseConfig(), baseState(), [other, check], 1_000)), "⛨ ⠋ checking 2 0.0s");
 });
 
 // --- observability logging -------------------------------------------------
