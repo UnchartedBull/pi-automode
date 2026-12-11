@@ -218,9 +218,13 @@ export type ConfigLoadResult = {
   diagnostics: string[];
 };
 
+export type ClassifierProgress = { stage: "fast" | "detailed"; model: string };
+
 export type ClassifyAction = (
   ctx: ExtensionContext,
   config: EffectiveConfig,
   action: string,
   loadedContext: string,
+  /** Reports each stage as it starts, for live UI. */
+  onProgress?: (progress: ClassifierProgress) => void,
 ) => Promise<ClassifyResult>;

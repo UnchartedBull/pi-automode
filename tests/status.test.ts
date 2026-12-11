@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	parseToolPattern,
-	statusLine,
+	fitPieces,
+	statusPieces,
 	statusText,
 } from "../extensions/auto-mode.ts";
 import {
@@ -30,51 +31,60 @@ test("statusText reports the configured classifier reasoning level", () => {
 	assert.match(text, /^classifier reasoning: high$/m);
 });
 
-test("statusLine: enabled with no classifier calls omits the ca/cd segment", () => {
-	const config = baseConfig();
-	const state = baseState({ checkedActions: 6, blockedActions: 1 });
-	assert.equal(statusLine(config, state), "AM ● a:5 d:1");
-});
+const text = (pieces: Array<{ text: string }>) => pieces.map((p) => p.text).join("");
+const MODEL = "openai/gpt-6-luna";
 
-test("statusLine: enabled with classifier calls appends ca/cd segment", () => {
-	const config = baseConfig();
-	const state = baseState({ checkedActions: 6, blockedActions: 1, classifierAllowed: 2, classifierDenied: 1 });
-	assert.equal(statusLine(config, state), "AM ● a:5 d:1 ca:2 cd:1");
-});
-
-test("statusLine: disabled shows empty circle with frozen counts", () => {
-	const config = baseConfig({ enabled: false });
-	const state = baseState({ checkedActions: 18, blockedActions: 3, classifierAllowed: 7, classifierDenied: 5 });
-	assert.equal(statusLine(config, state), "AM ○ a:15 d:3 ca:7 cd:5");
-});
-
-test("statusLine: enabledOverride:false overrides an enabled config", () => {
-	const config = baseConfig({ enabled: true });
-	const state = baseState({ enabledOverride: false, checkedActions: 4, blockedActions: 1 });
-	assert.equal(statusLine(config, state), "AM ○ a:3 d:1");
-});
-
-test("statusLine: allowed is derived from checked minus blocked", () => {
-	const config = baseConfig();
+test("status: allowed is checked minus blocked; classifier split shows after its first call", () => {
 	const state = baseState({ checkedActions: 10, blockedActions: 3, classifierAllowed: 1, classifierDenied: 1 });
-	assert.equal(statusLine(config, state), "AM ● a:7 d:3 ca:1 cd:1");
+	assert.equal(
+		text(statusPieces(baseConfig(), state, [], MODEL, 0)),
+		"● auto mode  ·  ✓ 7  ✗ 3  ·  classifier ✓ 1  ✗ 1  ·  gpt-6-luna",
+	);
+	assert.equal(
+		text(statusPieces(baseConfig(), baseState({ checkedActions: 4 }), [], MODEL, 0)),
+		"● auto mode  ·  ✓ 4  ✗ 0  ·  gpt-6-luna",
+	);
 });
 
-test("statusLine: zero counts render a:0 d:0 with no ca/cd segment", () => {
-	const config = baseConfig();
-	assert.equal(statusLine(config, baseState()), "AM ● a:0 d:0");
+test("status: zero checks reads as no checks yet", () => {
+	assert.equal(
+		text(statusPieces(baseConfig(), baseState(), [], undefined, 0)),
+		"● auto mode  ·  no checks yet",
+	);
 });
 
-test("statusLine: classifier segment shows when only allows have happened", () => {
-	const config = baseConfig();
-	const state = baseState({ checkedActions: 4, blockedActions: 0, classifierAllowed: 3, classifierDenied: 0 });
-	assert.equal(statusLine(config, state), "AM ● a:4 d:0 ca:3 cd:0");
+test("status: disabled by config or override hides counts", () => {
+	const off = "○ auto mode off  ·  /automode on to enable";
+	assert.equal(text(statusPieces(baseConfig({ enabled: false }), baseState({ checkedActions: 5 }), [], MODEL, 0)), off);
+	assert.equal(text(statusPieces(baseConfig(), baseState({ enabledOverride: false }), [], MODEL, 0)), off);
 });
 
-test("statusLine: classifier segment shows when only denials have happened", () => {
-	const config = baseConfig();
-	const state = baseState({ checkedActions: 2, blockedActions: 2, classifierAllowed: 0, classifierDenied: 2 });
-	assert.equal(statusLine(config, state), "AM ● a:0 d:2 ca:0 cd:2");
+test("status: last block shows its tool and one-line reason until the next allow", () => {
+	const denial = { timestamp: 0, toolName: "bash", reason: "force push\n  to main", action: "", kind: "classifier" as const };
+	const blocked = baseState({ checkedActions: 1, blockedActions: 1, lastDecision: "block", recentDenials: [denial] });
+	assert.match(text(statusPieces(baseConfig(), blocked, [], MODEL, 0)), /·  last ✗ bash: force push to main$/);
+	const allowedSince = { ...blocked, lastDecision: "allow" as const };
+	assert.doesNotMatch(text(statusPieces(baseConfig(), allowedSince, [], MODEL, 0)), /last/);
+});
+
+test("status: a pending check shows stage, elapsed time, model, and the command", () => {
+	const check = { toolName: "bash", detail: "git push", stage: "detailed" as const, started: 1_000 };
+	assert.equal(
+		text(statusPieces(baseConfig(), baseState(), [check], MODEL, 3_150)),
+		"⠙ auto mode reviewing bash 2.1s  ·  gpt-6-luna  ·  git push",
+	);
+	const other = { ...check, stage: "fast" as const, model: "anthropic/claude-sonnet-5-5" };
+	assert.equal(
+		text(statusPieces(baseConfig(), baseState(), [other, check], MODEL, 1_000)),
+		"⠋ auto mode checking 2 calls 0.0s  ·  claude-sonnet-5-5",
+	);
+});
+
+test("fitPieces cuts at the width with an ellipsis and keeps colors", () => {
+	const pieces = [{ text: "abc", color: "accent" as const }, { text: "defgh", color: "muted" as const }];
+	assert.deepEqual(fitPieces(pieces, 8), pieces);
+	assert.deepEqual(fitPieces(pieces, 6), [pieces[0], { text: "de…", color: "muted" }]);
+	assert.deepEqual(fitPieces(pieces, 3), [pieces[0]]);
 });
 
 // --- observability logging -------------------------------------------------

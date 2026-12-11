@@ -61,13 +61,24 @@ export function createFakePi() {
 				},
 			}));
 		},
+		registerTranscriptPresenter(presenter: Presenter) {
+			presenters.push(presenter);
+			return () => {};
+		},
 	} as any;
+	type Presenter = (block: unknown) => { compact?: { rows: Array<Array<{ t: string }>> } } | undefined;
+	const presenters: Presenter[] = [];
+	/** What the registered presenter draws for a tool-call card, as plain row text. */
+	const presentToolCall = (id: string) =>
+		presenters[0]?.({ type: "toolCall", id, toolName: "bash", args: {}, isError: false, isPartial: false })
+			?.compact?.rows.map((row) => row.map((s) => s.t).join(""));
 
 	return {
 		pi,
 		entries,
 		commands,
 		tools,
+		presentToolCall,
 		async emit(event: string, payload: any, ctx: any) {
 			let lastResult: unknown;
 			for (const handler of handlers.get(event) ?? []) {
@@ -83,7 +94,15 @@ export function createFakeCtx(entries: any[] = [], overrides: Record<string, unk
 	const { sessionFile, sessionDir, sessionId, ...rest } = overrides;
 	const notifications: Array<{ message: string; type?: string }> = [];
 	const statuses: Array<{ key: string; text: string | undefined }> = [];
-	const widgets: Array<{ key: string; content: string[] | undefined }> = [];
+	type Widget = string[] | ((tui: { requestRender(): void }) => { render(width: number): string[] });
+	const widgets: Array<{ key: string; content: Widget | undefined }> = [];
+	/** The latest pi-automode widget line, as drawn at 400 columns. */
+	const automodeStatus = () => {
+		const content = widgets.filter((w) => w.key === "pi-automode").at(-1)?.content;
+		return typeof content === "function"
+			? content({ requestRender() {} }).render(400).join("\n")
+			: content?.join("\n");
+	};
 
 	return {
 		cwd: "/tmp/project",
@@ -118,7 +137,7 @@ export function createFakeCtx(entries: any[] = [], overrides: Record<string, unk
 			setStatus(key: string, text: string | undefined) {
 				statuses.push({ key, text });
 			},
-			setWidget(key: string, content: string[] | undefined) {
+			setWidget(key: string, content: Widget | undefined) {
 				widgets.push({ key, content });
 			},
 			async confirm() {
@@ -134,6 +153,7 @@ export function createFakeCtx(entries: any[] = [], overrides: Record<string, unk
 			},
 		},
 		statuses,
+		automodeStatus,
 		notifications,
 		isProjectTrusted: () => true,
 		getSystemPrompt: () => "",

@@ -892,6 +892,7 @@ export const defaultClassifyAction: ClassifyAction = async (
   config,
   action,
   loadedContext,
+  onProgress,
 ): Promise<ClassifyResult> => {
   const run: NonNullable<ClassifyResult["classifier"]> = { failures: [] };
   let result: ClassifyResult = {
@@ -950,6 +951,7 @@ export const defaultClassifyAction: ClassifyAction = async (
     const classifier = resolution.classifier;
     const completionPlan = resolution.completionPlan;
     const model = formatModelSpec(classifier.model);
+    onProgress?.({ stage: "fast", model });
     const { failure, ...decision } = await classifyInStages(
       completionPlan.completeFn,
       classifier,
@@ -963,6 +965,9 @@ export const defaultClassifyAction: ClassifyAction = async (
         onAttempt: (attempt) => {
           run.model = model;
           attempts.push({ ...attempt, model, reasoning: completionPlan.reasoning });
+          if (attempt.stage === "fast" && attempt.response?.text.trim() === "1") {
+            onProgress?.({ stage: "detailed", model });
+          }
         },
       },
     );

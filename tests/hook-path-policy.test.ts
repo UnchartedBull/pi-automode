@@ -597,10 +597,7 @@ test("classifier-allowed action increments ca but not ad in statusline", async (
 		input: { command: "npm test" },
 	}, harness.ctx);
 
-	const last = (harness.ctx.statuses as Array<{ key: string; text?: string }>)
-		.filter((s) => s.key === "pi-automode")
-		.at(-1)?.text;
-	assert.match(last ?? "", /ca:1 cd:0/);
+	assert.match(harness.ctx.automodeStatus() ?? "", /classifier ✓ 1  ✗ 0/);
 });
 
 test("classifier-denied action increments cd but not ca in statusline", async () => {
@@ -613,10 +610,36 @@ test("classifier-denied action increments cd but not ca in statusline", async ()
 		input: { command: "npm publish" },
 	}, harness.ctx);
 
-	const last = (harness.ctx.statuses as Array<{ key: string; text?: string }>)
-		.filter((s) => s.key === "pi-automode")
-		.at(-1)?.text;
-	assert.match(last ?? "", /ca:0 cd:1/);
+	assert.match(harness.ctx.automodeStatus() ?? "", /classifier ✓ 0  ✗ 1/);
+});
+
+test("a classifier check is live in the widget and on its tool card, and a block stays on the card", async () => {
+	const fake = createFakePi();
+	const seen: Array<{ widget?: string; card?: string[] }> = [];
+	const ctx = createFakeCtx(fake.entries);
+	createPiAutomode({
+		loadConfig: () => baseConfig({ classifierModel: "openai/gpt-6-luna" }),
+		classifyAction: async (_ctx, _config, _action, _loaded, onProgress) => {
+			seen.push({ widget: ctx.automodeStatus(), card: fake.presentToolCall("call-1") });
+			onProgress?.({ stage: "detailed", model: "openai/gpt-6-luna" });
+			seen.push({ widget: ctx.automodeStatus(), card: fake.presentToolCall("call-1") });
+			return { decision: "block", tier: "soft_deny", reason: "force push\nto main" };
+		},
+	})(fake.pi);
+	await fake.emit("session_start", { type: "session_start" }, ctx);
+
+	await fake.emit("tool_call", {
+		toolCallId: "call-1",
+		toolName: "bash",
+		input: { command: "git push --force\norigin main" },
+	}, ctx);
+
+	assert.match(seen[0]!.widget ?? "", /auto mode checking bash \d+\.\ds  ·  gpt-6-luna  ·  git push --force origin main$/);
+	assert.match(seen[0]!.card?.[0] ?? "", /auto mode checking bash \d+\.\ds  ·  gpt-6-luna$/);
+	assert.match(seen[1]!.card?.[0] ?? "", /auto mode reviewing bash/);
+	assert.deepEqual(fake.presentToolCall("call-1"), ["✗ blocked by auto mode: force push to main"]);
+	assert.equal(fake.presentToolCall("other-call"), undefined);
+	assert.match(ctx.automodeStatus() ?? "", /✗ 1  ·  classifier ✓ 0  ✗ 1  ·  gpt-6-luna  ·  last ✗ bash: force push to main$/);
 });
 
 test("tool_call hook blocks classifier-needed actions when no classifier is available", async () => {

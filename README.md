@@ -82,16 +82,20 @@ The bundled `automode-diagnostics` skill uses this tool to diagnose unexpected d
 
 ## Status line
 
-When the Pi TUI is available, the extension renders a persistent status line:
+When a TUI is available, the extension draws one status line below the editor:
 
 ```text
-AM ● a:12 d:2 ca:5 cd:1
+● auto mode  ·  ✓ 25  ✗ 2  ·  classifier ✓ 6  ✗ 1  ·  gpt-6-luna  ·  last ✗ bash: force push to main
 ```
 
-- `AM` — auto-mode prefix. `●` means enabled. `○` means disabled through configuration or `/automode off`.
-- `a:` — actions allowed so far (checked minus denied).
-- `d:` — actions denied so far, for any reason (permission rule, deterministic hard-deny, or classifier).
-- `ca:` / `cd:` — classifier decisions split into allowed and denied. These segments appear after the first classifier call. `d:` counts all denials, so `d:` is always `>= cd:`.
+- `●` means enabled. Disabled reads `○ auto mode off`.
+- `✓` / `✗` — actions allowed and denied so far, for any reason (permission rule, deterministic check, or classifier).
+- `classifier ✓` / `✗` — the subset the classifier decided. Appears after the first classifier call.
+- The classifier model, then the last denial while no action has been allowed since.
+
+While the classifier runs, the line turns live: `⠹ auto mode reviewing bash 2.1s  ·  gpt-6-luna  ·  git push --force`. `checking` is the fast gate; `reviewing` means the fast gate flagged the call and the detailed stage is deciding.
+
+On OMP with **Extension Transcript Presenters** on (`extensionRenderers.transcriptPresenters: true`), the tool card itself shows the same live row while it waits, and a blocked call collapses to one row with its reason instead of the full error card.
 
 ## Docs
 

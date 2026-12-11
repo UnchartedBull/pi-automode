@@ -55,13 +55,19 @@ import {
   resolveToolInputPath,
 } from "./paths.ts";
 import {
+  actionDetail,
   actionSummary,
   formatDenials,
+  fitPieces,
+  oneLine,
+  pendingPieces,
   pushDenial,
   restoreState,
-  statusLine,
+  statusPieces,
   statusText,
   classifierStatusLines,
+  type PendingCheck,
+  type StatusPiece,
 } from "./state.ts";
 import { loadedContextFromSystemPromptOptions } from "./transcript.ts";
 import type {
@@ -139,7 +145,23 @@ type LogCtx = {
   classifierModel?: string;
   reasoning: ClassifierReasoningLog;
   classifier?: ClassifyResult["classifier"];
+  /** Host tool-call id (decision id when absent) keying the live tool-card row. */
+  callId: string;
 };
+
+/** OMP-only APIs, feature-detected so the extension still loads on Pi. */
+type TranscriptPresenterApi = {
+  registerTranscriptPresenter?: (
+    presenter: (block: { type: string; id: string }) =>
+      | undefined
+      | { compact: { rows: Array<Array<{ t: string; s?: string }>> } },
+  ) => () => void;
+};
+type TranscriptRefreshUi = { refreshTranscript?: (ids: string[]) => void };
+
+function spans(pieces: StatusPiece[]): Array<{ t: string; s?: string }> {
+  return pieces.map(({ text, color }) => ({ t: text, s: color }));
+}
 
 /** Append ccusage-compatible usage and optional classifier I/O entries. */
 function logClassifierIo(decision: ClassifyResult, log: LogCtx): void {
@@ -250,17 +272,98 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
       pi.appendEntry("pi-automode-state", state);
     }
 
+    /* In-flight classifier checks and blocked calls, keyed by tool-call id. Process-local: a
+       resumed session draws its old cards in full. */
+    const pending = new Map<string, PendingCheck>();
+    const blockedCalls = new Map<string, string>();
+    let ticker: NodeJS.Timeout | undefined;
+    let requestRender: (() => void) | undefined;
+    let tickCtx: ExtensionContext | undefined;
+
+    function classifierModelFor(ctx: ExtensionContext): string | undefined {
+      return effectiveConfig().classifierModel ??
+        (ctx.model ? formatModelSpec(ctx.model) : undefined);
+    }
+
     function updateUi(ctx: ExtensionContext): void {
       if (!ctx.hasUI) return;
-      const cfg = effectiveConfig();
-      const text = statusLine(cfg, state);
-      ctx.ui.setStatus(
-        "pi-automode",
-        cfg.enabled
-          ? ctx.ui.theme.fg("accent", text)
-          : ctx.ui.theme.fg("dim", text),
+      const theme = ctx.ui.theme;
+      ctx.ui.setWidget("pi-automode", (tui) => {
+        requestRender = () => tui.requestRender();
+        return {
+          render: (width: number) => [
+            fitPieces(
+              statusPieces(
+                effectiveConfig(),
+                state,
+                [...pending.values()],
+                classifierModelFor(ctx),
+                Date.now(),
+              ),
+              width,
+            ).map(({ text, color }) => color ? theme.fg(color, text) : text)
+              .join(""),
+          ],
+          invalidate() {},
+        };
+      }, { placement: "belowEditor" });
+    }
+
+    function tick(): void {
+      requestRender?.();
+      (tickCtx?.ui as TranscriptRefreshUi | undefined)?.refreshTranscript?.(
+        [...pending.keys()],
       );
     }
+
+    function startPending(
+      ctx: ExtensionContext,
+      callId: string,
+      check: PendingCheck,
+    ): void {
+      pending.set(callId, check);
+      if (!ctx.hasUI) return;
+      tickCtx = ctx;
+      // 100 ms matches the spinner frame rate in `pendingPieces`.
+      ticker ??= setInterval(tick, 100);
+      ticker.unref?.();
+      tick();
+    }
+
+    function stopPending(ctx: ExtensionContext, callId: string): void {
+      pending.delete(callId);
+      if (pending.size === 0 && ticker) {
+        clearInterval(ticker);
+        ticker = undefined;
+      }
+      if (ctx.hasUI) {
+        (ctx.ui as TranscriptRefreshUi).refreshTranscript?.([callId]);
+      }
+    }
+
+    /* OMP draws a checking call as one compact row plus the live classifier row, and a blocked
+       call as one row with its reason instead of the full error card. Allowed calls keep omp's
+       own card. Requires `extensionRenderers.transcriptPresenters`. */
+    (pi as TranscriptPresenterApi).registerTranscriptPresenter?.((block) => {
+      if (block.type !== "toolCall") return undefined;
+      const check = pending.get(block.id);
+      if (check) {
+        return {
+          compact: {
+            rows: [spans(pendingPieces(check, effectiveConfig().classifierModel, Date.now()))],
+          },
+        };
+      }
+      const reason = blockedCalls.get(block.id);
+      return reason === undefined ? undefined : {
+        compact: {
+          rows: [spans([
+            { text: "✗ blocked by auto mode: ", color: "error" },
+            { text: reason, color: "muted" },
+          ])],
+        },
+      };
+    });
 
     function inspectAutomode(
       action: InspectionAction,
@@ -351,6 +454,7 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
       state.lastDecision = "block";
       state.lastReason = denial.reason;
       pushDenial(state, denial);
+      blockedCalls.set(logCtx.callId, oneLine(denial.reason));
       persist();
       updateUi(ctx);
       if (logCtx.logger.enabled) {
@@ -459,6 +563,7 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
 
       const input = event.input as Record<string, unknown>;
       const summary = actionSummary(event.toolName, input);
+      const decisionId = newDecisionId();
       const logCtx: LogCtx = {
         logger: createLogger({
           enabled: cfg.log.enabled,
@@ -470,9 +575,10 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
           logRoot: options.logRoot,
           now: now(),
         }),
-        decisionId: newDecisionId(),
+        decisionId,
         classifierModel: cfg.classifierModel,
         reasoning: classifierReasoningForConfig(cfg.classifierReasoningLevel),
+        callId: event.toolCallId ?? decisionId,
       };
 
       if (ctx.signal?.aborted) {
@@ -755,12 +861,26 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
         );
       }
 
-      const decision = await classify(
-        ctx,
-        cfg,
-        serializeClassifierAction(event.toolName, input),
-        loadedContext,
-      );
+      const check: PendingCheck = {
+        toolName: event.toolName,
+        detail: actionDetail(event.toolName, input),
+        stage: "fast",
+        model: cfg.classifierModel,
+        started: Date.now(),
+      };
+      startPending(ctx, logCtx.callId, check);
+      let decision: ClassifyResult;
+      try {
+        decision = await classify(
+          ctx,
+          cfg,
+          serializeClassifierAction(event.toolName, input),
+          loadedContext,
+          (progress) => Object.assign(check, progress),
+        );
+      } finally {
+        stopPending(ctx, logCtx.callId);
+      }
       state.lastClassifier = decision.classifier;
       logClassifierIo(decision, logCtx);
       if (decision.decision === "allow") {
