@@ -10,7 +10,7 @@ Pi-automode does not guard user `!` or `!!` shell commands. It guards only agent
 
 ## Compatibility
 
-Pi-automode supports Pi and Oh My Pi (OMP) 18. It automatically uses OMP's legacy completion API. The integration needs no OMP-specific configuration.
+Pi-automode supports Pi and Oh My Pi (OMP) 18 and 19. It automatically uses OMP's legacy completion API. The integration needs no OMP-specific configuration.
 
 ## Install
 

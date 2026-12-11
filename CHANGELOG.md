@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file.
 
 - **Classifier fallback models** — Configure `classifierFallbackModels` to try models in order after infrastructure failures. Each action starts with the primary model. Valid decisions, invalid output, and user cancellation do not trigger fallback. Status and local logs report model attempts. (#83)
 
+## Bug fixes
+
+- **OMP 19 support** — The `/automode model` picker uses the host's select dialog instead of `pi-tui` components, which OMP 19 no longer provides. The extension loads again on OMP 19. OMP's dialog searches as you type once the list is long.
+
 ## [1.18.0] - 2026-11-11
 
 ## Bug fixes
