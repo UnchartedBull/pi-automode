@@ -218,7 +218,7 @@ test("tool_call records cancelled actions without Bash analysis or classificatio
 		assert.equal(state.recentDenials[0].reason, "Cancelled");
 		assert.match(state.recentDenials[0].action, /echo safe/);
 
-		assert.match(ctx.automodeStatus() ?? "", /✓ 0  ✗ 1/);
+		assert.match(ctx.automodeStatus() ?? "", /AM ✓0 ✗1/);
 		assert.deepEqual(ctx.notifications.at(-1), {
 			message: "Auto mode blocked bash: Cancelled",
 			type: "warning",

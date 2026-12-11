@@ -82,20 +82,19 @@ The bundled `automode-diagnostics` skill uses this tool to diagnose unexpected d
 
 ## Status line
 
-When a TUI is available, the extension draws one status line below the editor:
+When a TUI is available, the extension adds a compact segment to the status line:
 
 ```text
-● auto mode  ·  ✓ 25  ✗ 2  ·  classifier ✓ 6  ✗ 1  ·  gpt-6-luna  ·  last ✗ bash: force push to main
+AM ✓25 ✗2 · cls ✓6 ✗1
 ```
 
-- `●` means enabled. Disabled reads `○ auto mode off`.
 - `✓` / `✗` — actions allowed and denied so far, for any reason (permission rule, deterministic check, or classifier).
-- `classifier ✓` / `✗` — the subset the classifier decided. Appears after the first classifier call.
-- The classifier model, then the last denial while no action has been allowed since.
+- `cls ✓` / `✗` — the subset the classifier decided. Appears after the first classifier call.
+- `AM off` — disabled through configuration or `/automode off`.
 
-While the classifier runs, the line turns live: `⠹ auto mode reviewing bash 2.1s  ·  gpt-6-luna  ·  git push --force`. `checking` is the fast gate; `reviewing` means the fast gate flagged the call and the detailed stage is deciding.
+While the classifier runs, the segment turns live: `AM ⠹ reviewing bash 2.1s`. `checking` is the fast gate; `reviewing` means the fast gate flagged the call and the detailed stage is deciding. `/automode status` has the model and last decision.
 
-On OMP with **Extension Transcript Presenters** on (`extensionRenderers.transcriptPresenters: true`), the tool card itself shows the same live row while it waits, and a blocked call collapses to one row with its reason instead of the full error card.
+On OMP with **Extension Transcript Presenters** on (`extensionRenderers.transcriptPresenters: true`), the tool card itself shows the live row with the classifier model while it waits, and a blocked call collapses to one row with its reason instead of the full error card.
 
 ## Docs
 

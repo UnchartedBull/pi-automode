@@ -55,10 +55,8 @@ import {
   resolveToolInputPath,
 } from "./paths.ts";
 import {
-  actionDetail,
   actionSummary,
   formatDenials,
-  fitPieces,
   oneLine,
   pendingPieces,
   pushDenial,
@@ -277,43 +275,23 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
     const pending = new Map<string, PendingCheck>();
     const blockedCalls = new Map<string, string>();
     let ticker: NodeJS.Timeout | undefined;
-    let requestRender: (() => void) | undefined;
     let tickCtx: ExtensionContext | undefined;
-
-    function classifierModelFor(ctx: ExtensionContext): string | undefined {
-      return effectiveConfig().classifierModel ??
-        (ctx.model ? formatModelSpec(ctx.model) : undefined);
-    }
 
     function updateUi(ctx: ExtensionContext): void {
       if (!ctx.hasUI) return;
       const theme = ctx.ui.theme;
-      ctx.ui.setWidget("pi-automode", (tui) => {
-        requestRender = () => tui.requestRender();
-        return {
-          render: (width: number) => [
-            fitPieces(
-              statusPieces(
-                effectiveConfig(),
-                state,
-                [...pending.values()],
-                classifierModelFor(ctx),
-                Date.now(),
-              ),
-              width,
-            ).map(({ text, color }) => color ? theme.fg(color, text) : text)
-              .join(""),
-          ],
-          invalidate() {},
-        };
-      }, { placement: "belowEditor" });
+      ctx.ui.setStatus(
+        "pi-automode",
+        statusPieces(effectiveConfig(), state, [...pending.values()], Date.now())
+          .map(({ text, color }) => color ? theme.fg(color, text) : text)
+          .join(""),
+      );
     }
 
     function tick(): void {
-      requestRender?.();
-      (tickCtx?.ui as TranscriptRefreshUi | undefined)?.refreshTranscript?.(
-        [...pending.keys()],
-      );
+      if (!tickCtx) return;
+      updateUi(tickCtx);
+      (tickCtx.ui as TranscriptRefreshUi).refreshTranscript?.([...pending.keys()]);
     }
 
     function startPending(
@@ -337,6 +315,7 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
         ticker = undefined;
       }
       if (ctx.hasUI) {
+        updateUi(ctx);
         (ctx.ui as TranscriptRefreshUi).refreshTranscript?.([callId]);
       }
     }
@@ -863,7 +842,6 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
 
       const check: PendingCheck = {
         toolName: event.toolName,
-        detail: actionDetail(event.toolName, input),
         stage: "fast",
         model: cfg.classifierModel,
         started: Date.now(),

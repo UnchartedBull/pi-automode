@@ -94,15 +94,9 @@ export function createFakeCtx(entries: any[] = [], overrides: Record<string, unk
 	const { sessionFile, sessionDir, sessionId, ...rest } = overrides;
 	const notifications: Array<{ message: string; type?: string }> = [];
 	const statuses: Array<{ key: string; text: string | undefined }> = [];
-	type Widget = string[] | ((tui: { requestRender(): void }) => { render(width: number): string[] });
-	const widgets: Array<{ key: string; content: Widget | undefined }> = [];
-	/** The latest pi-automode widget line, as drawn at 400 columns. */
-	const automodeStatus = () => {
-		const content = widgets.filter((w) => w.key === "pi-automode").at(-1)?.content;
-		return typeof content === "function"
-			? content({ requestRender() {} }).render(400).join("\n")
-			: content?.join("\n");
-	};
+	const widgets: Array<{ key: string; content: string[] | undefined }> = [];
+	/** The latest pi-automode status-bar segment. */
+	const automodeStatus = () => statuses.filter((s) => s.key === "pi-automode").at(-1)?.text;
 
 	return {
 		cwd: "/tmp/project",
@@ -137,7 +131,7 @@ export function createFakeCtx(entries: any[] = [], overrides: Record<string, unk
 			setStatus(key: string, text: string | undefined) {
 				statuses.push({ key, text });
 			},
-			setWidget(key: string, content: Widget | undefined) {
+			setWidget(key: string, content: string[] | undefined) {
 				widgets.push({ key, content });
 			},
 			async confirm() {

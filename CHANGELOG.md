@@ -7,7 +7,7 @@ All notable changes to this project are documented in this file.
 ## New features
 
 - **Classifier fallback models** — Configure `classifierFallbackModels` to try models in order after infrastructure failures. Each action starts with the primary model. Valid decisions, invalid output, and user cancellation do not trigger fallback. Status and local logs report model attempts. (#83)
-- **Readable status line** — The `AM ● a:25 d:2 ca:6 cd:1` status moved below the editor as `● auto mode  ·  ✓ 25  ✗ 2  ·  classifier ✓ 6  ✗ 1  ·  <model>`, with the last denial reason. While the classifier runs, it shows a spinner, the stage (`checking` or `reviewing`), elapsed time, model, and command.
+- **Readable status line** — `AM ● a:25 d:2 ca:6 cd:1` is now `AM ✓25 ✗2 · cls ✓6 ✗1`. While the classifier runs, it shows a spinner, the stage (`checking` or `reviewing`) and elapsed time.
 - **Live tool cards on OMP** — With OMP's extension transcript presenters on, a tool call waiting on the classifier shows the live classifier row, and a blocked call shows one row with its reason.
 
 ## Bug fixes

@@ -18,14 +18,12 @@ export type StatusColor =
   | "error"
   | "warning";
 
-/** One styled run of the status line, shared by the ANSI widget and OMP's span-based presenter rows. */
+/** One styled run of status text, shared by the ANSI status segment and OMP's span-based card rows. */
 export type StatusPiece = { text: string; color?: StatusColor };
 
 /** A tool call waiting on the classifier. */
 export type PendingCheck = {
   toolName: string;
-  /** One-line action text, e.g. the bash command. */
-  detail: string;
   stage: "fast" | "detailed";
   model?: string;
   started: number;
@@ -34,44 +32,42 @@ export type PendingCheck = {
 const SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 const SEP: StatusPiece = { text: "  ·  ", color: "dim" };
 
-/** Collapse whitespace so multi-line commands and reasons fit one status row. */
+/** Collapse whitespace so multi-line reasons fit one row. */
 export function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** The most identifying input of a call: bash command, file path, or compact JSON. */
-export function actionDetail(
-  toolName: string,
-  input: Record<string, unknown>,
-): string {
-  const value = input.command ?? input.path ?? input.file_path;
-  return oneLine(typeof value === "string" ? value : safeJson(input, 300))
-    || toolName;
-}
-
 function count(symbol: string, n: number, color: StatusColor): StatusPiece {
-  return { text: `${symbol} ${n}`, color: n > 0 ? color : "dim" };
+  return { text: `${symbol}${n}`, color: n > 0 ? color : "dim" };
 }
 
-/** Live row for an in-flight check; the widget also appends the command, which a tool card already shows. */
+function spinner(nowMs: number): string {
+  return SPINNER[Math.floor(nowMs / 100) % SPINNER.length]!;
+}
+
+function stageLabel(check: PendingCheck): string {
+  return check.stage === "detailed" ? "reviewing" : "checking";
+}
+
+function seconds(check: PendingCheck, nowMs: number): string {
+  return `${(Math.max(0, nowMs - check.started) / 1000).toFixed(1)}s`;
+}
+
+/** Live row on a tool card while its check runs. */
 export function pendingPieces(
   check: PendingCheck,
   classifierModel: string | undefined,
   nowMs: number,
-  label = `${check.stage === "detailed" ? "reviewing" : "checking"} ${check.toolName}`,
 ): StatusPiece[] {
   const model = check.model ?? classifierModel;
   return [
-    {
-      text: `${SPINNER[Math.floor(nowMs / 100) % SPINNER.length]} auto mode `,
-      color: "accent",
-    },
+    { text: `${spinner(nowMs)} auto mode `, color: "accent" },
     // The detailed stage only runs when the fast gate flagged the call as risky.
-    { text: label, color: check.stage === "detailed" ? "warning" : "accent" },
     {
-      text: ` ${(Math.max(0, nowMs - check.started) / 1000).toFixed(1)}s`,
-      color: "dim",
+      text: `${stageLabel(check)} ${check.toolName}`,
+      color: check.stage === "detailed" ? "warning" : "accent",
     },
+    { text: ` ${seconds(check, nowMs)}`, color: "dim" },
     ...(model
       ? [SEP, { text: model.slice(model.lastIndexOf("/") + 1), color: "muted" as const }]
       : []),
@@ -79,84 +75,48 @@ export function pendingPieces(
 }
 
 /**
- * Status line pieces, most important first so `fitPieces` only ever cuts
- * the free-text tail (command or denial reason).
+ * Compact status-bar segment. Details (model, reasons, commands) live on the
+ * tool cards and in `/automode status`, so this stays short enough to share a line.
  */
 export function statusPieces(
   config: EffectiveConfig,
   state: AutoModeState,
   pending: readonly PendingCheck[],
-  classifierModel: string | undefined,
   nowMs: number,
 ): StatusPiece[] {
   if (!(state.enabledOverride ?? config.enabled)) {
-    return [
-      { text: "○ auto mode off", color: "dim" },
-      SEP,
-      { text: "/automode on to enable", color: "dim" },
-    ];
+    return [{ text: "AM off", color: "dim" }];
   }
 
   const first = pending[0];
   if (first) {
-    return pending.length === 1
-      ? [
-        ...pendingPieces(first, classifierModel, nowMs),
-        SEP,
-        { text: first.detail, color: "muted" },
-      ]
-      : pendingPieces(first, classifierModel, nowMs, `checking ${pending.length} calls`);
+    return [
+      { text: `AM ${spinner(nowMs)} `, color: "accent" },
+      {
+        text: pending.length === 1
+          ? `${stageLabel(first)} ${first.toolName}`
+          : `checking ${pending.length}`,
+        color: first.stage === "detailed" ? "warning" : "accent",
+      },
+      { text: ` ${seconds(first, nowMs)}`, color: "dim" },
+    ];
   }
 
-  const pieces: StatusPiece[] = [{ text: "● auto mode", color: "accent" }, SEP];
-  if (state.checkedActions === 0) {
-    pieces.push({ text: "no checks yet", color: "dim" });
-  } else {
-    pieces.push(
-      count("✓", state.checkedActions - state.blockedActions, "success"),
-      { text: "  " },
-      count("✗", state.blockedActions, "error"),
-    );
-  }
+  const pieces: StatusPiece[] = [
+    { text: "AM ", color: "accent" },
+    count("✓", state.checkedActions - state.blockedActions, "success"),
+    { text: " " },
+    count("✗", state.blockedActions, "error"),
+  ];
   if (state.classifierAllowed > 0 || state.classifierDenied > 0) {
     pieces.push(
-      SEP,
-      { text: "classifier ", color: "muted" },
+      { text: " · cls ", color: "dim" },
       count("✓", state.classifierAllowed, "success"),
-      { text: "  " },
+      { text: " " },
       count("✗", state.classifierDenied, "error"),
     );
   }
-  const model = classifierModel?.slice(classifierModel.lastIndexOf("/") + 1);
-  if (model) pieces.push(SEP, { text: model, color: "muted" });
-  const denial = state.recentDenials.at(-1);
-  if (state.lastDecision === "block" && denial) {
-    pieces.push(
-      SEP,
-      { text: `last ✗ ${denial.toolName}: `, color: "error" },
-      { text: oneLine(denial.reason), color: "muted" },
-    );
-  }
   return pieces;
-}
-
-/** Cut pieces to `width` columns, ending with an ellipsis. Status glyphs are all single-width. */
-export function fitPieces(pieces: StatusPiece[], width: number): StatusPiece[] {
-  const out: StatusPiece[] = [];
-  let left = Math.max(0, width);
-  for (const piece of pieces) {
-    const chars = [...piece.text];
-    if (chars.length <= left) {
-      out.push(piece);
-      left -= chars.length;
-      continue;
-    }
-    if (left > 0) {
-      out.push({ ...piece, text: `${chars.slice(0, left - 1).join("")}…` });
-    }
-    break;
-  }
-  return out;
 }
 
 /** Raw provider errors stay in user-visible status and local logs, not inspection. */
