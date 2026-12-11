@@ -13,6 +13,7 @@ All notable changes to this project are documented in this file.
 ## Bug fixes
 
 - **OMP 19 support** — The `/automode model` picker uses the host's select dialog instead of `pi-tui` components, which OMP 19 no longer provides. The extension loads again on OMP 19. OMP's dialog searches as you type once the list is long.
+- **Per-session counters on OMP** — Counters, recent denials and the `/automode on`/`off` override now follow the session on `/new`, session switches, forks and tree navigation, restored from the active branch. Before, OMP kept the previous session's numbers.
 
 ## [1.18.0] - 2026-11-11
 

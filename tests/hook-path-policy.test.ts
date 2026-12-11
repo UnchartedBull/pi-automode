@@ -642,6 +642,22 @@ test("a classifier check is live in the status bar and on its tool card, and a b
 	assert.equal(ctx.automodeStatus(), "⛨ ✓0 ✗1  ⚖ ✓0 ✗1");
 });
 
+test("counters follow the session: a switch or new session restores that session's state", async () => {
+	const harness = await setupHookTest({
+		classifier: async () => ({ decision: "block", tier: "soft_deny", reason: "mock block" }),
+	});
+	await harness.emit("tool_call", { toolName: "bash", input: { command: "npm publish" } }, harness.ctx);
+	assert.equal(harness.ctx.automodeStatus(), "⛨ ✓0 ✗1  ⚖ ✓0 ✗1");
+
+	const fresh = createFakeCtx([]);
+	for (const event of ["session_switch", "session_branch", "session_tree"]) {
+		await harness.emit(event, { type: event }, fresh);
+		assert.equal(fresh.automodeStatus(), "⛨ ✓0 ✗0", event);
+	}
+	await harness.emit("session_switch", { type: "session_switch" }, harness.ctx);
+	assert.equal(harness.ctx.automodeStatus(), "⛨ ✓0 ✗1  ⚖ ✓0 ✗1");
+});
+
 test("tool_call hook blocks classifier-needed actions when no classifier is available", async () => {
 	const fake = createFakePi();
 	createPiAutomode({ loadConfig: () => baseConfig() })(fake.pi);

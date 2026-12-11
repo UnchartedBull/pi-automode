@@ -497,7 +497,7 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
       return undefined;
     }
 
-    pi.on("session_start", (_event, ctx) => {
+    function bindSession(ctx: ExtensionContext): void {
       loadResult = loadConfigWithDiagnostics(
         ctx.cwd,
         projectIsTrusted(ctx),
@@ -505,6 +505,7 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
       config = loadResult.config;
       configDiagnostics = loadResult.diagnostics;
       state = restoreState(ctx);
+      blockedCalls.clear();
       if (
         ctx.hasUI &&
         globalConfig.notification &&
@@ -517,7 +518,18 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
         globalConfigNoticeShown = true;
       }
       updateUi(ctx);
-    });
+    }
+
+    pi.on("session_start", (_event, ctx) => bindSession(ctx));
+    pi.on("session_tree", (_event, ctx) => bindSession(ctx));
+    /* Pi re-fires session_start for /new, resume and fork; OMP instead fires these, which
+       Pi's types do not declare. Without them a new or switched session keeps the old counts. */
+    const onSessionChange = pi.on.bind(pi) as unknown as (
+      event: "session_switch" | "session_branch",
+      handler: (event: unknown, ctx: ExtensionContext) => void,
+    ) => void;
+    onSessionChange("session_switch", (_event, ctx) => bindSession(ctx));
+    onSessionChange("session_branch", (_event, ctx) => bindSession(ctx));
 
     pi.on("before_agent_start", (event) => {
       const cfg = effectiveConfig();

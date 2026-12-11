@@ -189,7 +189,8 @@ export function actionSummary(
 }
 
 export function restoreState(ctx: ExtensionContext): AutoModeState {
-  const entries = ctx.sessionManager.getEntries();
+  // The active branch, so tree navigation and forks restore the state of the path in view.
+  const entries = ctx.sessionManager.getBranch();
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i] as {
       type?: string;
