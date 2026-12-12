@@ -17,6 +17,7 @@ import {
   DEFAULT_FAST_CLASSIFIER_MAX_TOKENS,
 } from "./constants.ts";
 import { formatModelSpec, parseModelSpec } from "./model.ts";
+import { truncateMiddle } from "./utils.ts";
 import { buildClassifierTranscript } from "./transcript.ts";
 import type {
   ClassificationDecision,
@@ -835,11 +836,14 @@ export async function classifyInStages(
     };
   }
   if (fastText !== "1") {
+    // Token-limit cutoffs fail above in classifierFailure; here the model stopped cleanly with prose or nothing.
+    const reply = fastText
+      ? `replied "${truncateMiddle(fastText.replace(/\s+/g, " "), 120)}"`
+      : "returned no text";
     return {
       decision: "block",
       tier: "none",
-      reason:
-        "Fast classifier response was not 0 or 1 after trimming whitespace; auto mode fails closed.",
+      reason: `Fast classifier ${reply} instead of 0 or 1; auto mode fails closed.`,
     };
   }
 

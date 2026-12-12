@@ -1084,8 +1084,17 @@ test("classifyInStages fails closed on malformed fast-stage output", async () =>
 	);
 
 	assert.equal(decision.decision, "block");
-	assert.match(decision.reason, /fast classifier response/i);
+	assert.equal(decision.reason, 'Fast classifier replied "0 because safe" instead of 0 or 1; auto mode fails closed.');
 	assert.equal(calls.length, 1);
+
+	const empty = await classifyInStages(
+		fakeComplete([assistantWith("  ")]).fn,
+		classifierWithContext(),
+		stagedPrompt(),
+		undefined,
+		{ sessionId: "pi-automode:test-session" },
+	);
+	assert.equal(empty.reason, "Fast classifier returned no text instead of 0 or 1; auto mode fails closed.");
 });
 
 test("classifyInStages accepts surrounding whitespace and logs the fast-stage token verbatim", async () => {
