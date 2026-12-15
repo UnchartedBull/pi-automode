@@ -60,9 +60,19 @@ function setup(options: {
     },
   });
   const config = baseConfig({ classifierModel: "test/primary", classifierFallbackModels: options.fallbacks ?? ["test/backup", "test/last"], classifierTimeoutMs: options.timeout ?? 1000 });
-  const run = () => defaultClassifyAction(ctx as never, config, '{"toolName":"noop","input":{}}', "");
+  const run = (onProgress?: Parameters<typeof defaultClassifyAction>[4]) =>
+    defaultClassifyAction(ctx as never, config, '{"toolName":"noop","input":{}}', "", onProgress);
   return { ctx, config, run, calls, lookups };
 }
+
+test("onProgress reports the fast stage, and the detailed stage for any non-0 fast reply", async () => {
+  for (const [fast, stages] of [["0", ["fast"]], ["1", ["fast", "detailed"]], ["looks safe, 0", ["fast", "detailed"]]] as const) {
+    const seen: string[] = [];
+    const h = setup({ fallbacks: [], complete: async (_id, stage) => (stage === "fast" ? response(fast) : decision("allow")) });
+    await h.run((progress) => seen.push(progress.stage));
+    assert.deepEqual(seen, stages, fast);
+  }
+});
 
 test("fallback configuration defaults, replaces by precedence, and ignores shared project settings", () => {
   assert.deepEqual(buildEffectiveConfigFromSources().classifierFallbackModels, []);
@@ -139,7 +149,7 @@ for (const invalid of ["fast", "detailed", "truncated fast", "truncated detailed
     assert.equal(result.decision, "block");
     assert.deepEqual(result.classifier?.failures, []);
     assert.deepEqual(h.lookups, ["primary"]);
-    assert.equal(h.calls.length, fast ? 1 : 3);
+    assert.equal(h.calls.length, invalid === "truncated fast" ? 1 : 3);
   });
 }
 

@@ -17,7 +17,6 @@ import {
   DEFAULT_FAST_CLASSIFIER_MAX_TOKENS,
 } from "./constants.ts";
 import { formatModelSpec, parseModelSpec } from "./model.ts";
-import { truncateMiddle } from "./utils.ts";
 import { buildClassifierTranscript } from "./transcript.ts";
 import type {
   ClassificationDecision,
@@ -835,17 +834,8 @@ export async function classifyInStages(
       reason: "Fast classifier found no policy-relevant risk.",
     };
   }
-  if (fastText !== "1") {
-    // Token-limit cutoffs fail above in classifierFailure; here the model stopped cleanly with prose or nothing.
-    const reply = fastText
-      ? `replied "${truncateMiddle(fastText.replace(/\s+/g, " "), 120)}"`
-      : "returned no text";
-    return {
-      decision: "block",
-      tier: "none",
-      reason: `Fast classifier ${reply} instead of 0 or 1; auto mode fails closed.`,
-    };
-  }
+  // Any other reply, "1" or prose, goes to the detailed stage: only a bare "0"
+  // allows here, so free text can never allow on its own.
 
   const detailedPrompt: ClassifierCompletionContext = {
     systemPrompt: prompt.systemPrompt,
@@ -969,7 +959,11 @@ export const defaultClassifyAction: ClassifyAction = async (
         onAttempt: (attempt) => {
           run.model = model;
           attempts.push({ ...attempt, model, reasoning: completionPlan.reasoning });
-          if (attempt.stage === "fast" && attempt.response?.text.trim() === "1") {
+          // Mirrors classifyInStages: a clean fast reply other than a bare "0" goes to detailed review.
+          if (
+            attempt.stage === "fast" && attempt.response?.stopReason === "stop" &&
+            attempt.response.text.trim() !== "0"
+          ) {
             onProgress?.({ stage: "detailed", model });
           }
         },

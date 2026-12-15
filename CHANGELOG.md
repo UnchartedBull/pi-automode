@@ -14,7 +14,7 @@ All notable changes to this project are documented in this file.
 
 - **OMP 19 support** — The `/automode model` picker uses the host's select dialog instead of `pi-tui` components, which OMP 19 no longer provides. The extension loads again on OMP 19. OMP's dialog searches as you type once the list is long.
 - **Per-session counters on OMP** — Counters, recent denials and the `/automode on`/`off` override now follow the session on `/new`, session switches, forks and tree navigation, restored from the active branch. Before, OMP kept the previous session's numbers.
-- **Fast-classifier block reasons** — A fast-stage reply that is not a bare `0` or `1` now says what came back: `Fast classifier replied "…" instead of 0 or 1` (first 120 characters) or `returned no text`.
+- **Fast-stage replies with prose** — A fast-stage reply that is not a bare `0` or `1` now goes to the detailed stage instead of blocking the action. Only a bare `0` allows, so free text cannot allow on its own.
 
 ## [1.18.0] - 2026-11-11
 
